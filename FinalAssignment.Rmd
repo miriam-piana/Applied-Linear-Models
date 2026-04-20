@@ -1,0 +1,376 @@
+---
+title: "Final Assignment"
+author: "Miriam Piana"
+date: "2025-03-06"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+```{r}
+load("C:/Users/piana/NoAOneDrive/UniCatt/Applied.linear.models/Assignment/spotify_songs.RData")
+```
+
+# 1 Overview
+
+The dataset **`spotify_songs`** contains data about 27.434 songs and 12 variables:
+
+-   `popularity`: rank variable taking integer values between 0 and 100 based on the *Spotify Popularity Index* and indicating the popularity of a song.
+-   `sub_`: categorical variable with 24 levels referring to the sub-genre of a song.
+-   `release_year`: numerical variable taking integer values between 1980 and 2020 indicating the year a song has been released.
+-   `danceability`: numerical variable defined between 0 and 1 describing how suitable a track is for dancing based on a combination of tempo, rhythm stability, and beat strength.
+-   `energy`: numerical variable defined between 0 and 1 representing a perceptual measure of intensity and activity, based on dynamic range, perceived loudness, timbre, and general entropy.
+-   `loudness`: numerical variable defined between 47.55 and 95.00 indicating the overall loudness of a track in decibels.
+-   `speechiness`: numerical variable defined between 0 and 1 referring to the presence of words in a song. Values above 0.66 describe tracks that are made entirely of spoken words, whereas values below 0.33 most likely represent music and other non-spoken tracks.
+-   `acousticness`: numerical variable defined between 0 and 1 measuring the acousticness of a song, based on the presence of instruments without electrical amplification.
+-   `instrumentalness`: numerical variable defined between 0 and 1 based on the prevalence of instruments over vocals. "Ooh" and "aah" sounds are treated as instrumental in this context.
+-   `liveness`: numerical variable defined between 0 and 1 referring to the presence of an audience in the recording. A value above 0.8 provides strong likelihood that the track is live.
+-   `valence`: numerical variable defined between 0 and 1 describing the musical positiveness of a song. High valence refers to happy, cheerful songs, whereas low valence refers to depressed, angry songs.
+-   `duration_m`: numerical variable defined between 0 and 9 indicating the duration of a song in minutes.
+
+
+The goal of this analysis is to construct a model in order to identify and understand the key factors that influence a song's popularity. By analizing the best predictors for the model and their relationships with popularity, we can gain insights into which characteristics might contribute to a song’s success. 
+
+
+Starting from the response variable `popularity`, we can see that its distribution has a fatter left tail and a peak in observations equal to zero. 
+
+```{r, fig.align='center', fig.height=2.8, fig.width=4.2}
+par(cex = 0.8, mar = c(2, 4, 2, 2))
+hist(spotify_songs$popularity, xlab = "popularity", main = "Histogram of songs' popularity")
+```
+
+Passing on the predictors, there are some relations among them.
+First of all, it is interesting to notice the difference in sub-genres based on the release year.  
+
+```{r, fig.align='center', fig.height=4.2, fig.width=5.5}
+par(las = 2, mar = c(8, 4, 2, 2), cex.axis = 0.7) # vertical x-axis labels and margins
+# order boxplot based on median
+subgenre_order <- names(sort(tapply(spotify_songs$release_year, spotify_songs$sub_, median)))
+ordered_sub <- factor(spotify_songs$sub_, levels = subgenre_order)
+library(paletteer)
+plot(ordered_sub, spotify_songs$release_year, outline = F, col = paletteer_c("grDevices::Spectral", 24), ylab = "", xlab="", main="Sub-genre and year")
+```
+
+About the other predictors, I only report 2 main findings from the scatterplot matrix displaying the negative correlation between `energy` and `acousticness` and the positive correlation between `energy` and `loudness`.
+
+```{r, fig.align='center', fig.height=3.4, fig.width=7}
+par(mfrow = c(1, 2) , cex = 0.8, mar = c(5, 4, 1, 2))
+plot(spotify_songs$energy, spotify_songs$acousticness, xlab="energy", ylab="acousticness")
+plot(spotify_songs$energy, spotify_songs$loudness, xlab="energy", ylab="loudness")
+```
+
+
+
+# 2  Variable selection
+Let's now proceed with variable selection, in order to determine the relevant predictors for the model.
+To do so, I decided to use both Subset selection approach and Shrinkage method approach, and compare their results.
+
+## 2.1  Best subset selection
+Best subset selection tests all the possible models ($2^p$) and for every level of complexity (number of terms in the model) returns the subset corresponding to lowest RSS.
+
+The total number of terms in my full model is 33, given by 10 numerical predictors and the categorical variable `sub_` with its 24 levels.
+
+```{r}
+library(leaps)
+ols_bss <- regsubsets(popularity ~ . , data = spotify_songs, nvmax = 33)
+summ <- summary(ols_bss)
+options(width = 1000)
+df <- as.data.frame(summ$outmat)
+rownames(df) <- c(1:33)
+names(df) <- c("big room", "clas.rock", "dance pop", "el. house", "el. pop", "gang. rap", 
+               "hard rock", "hip hop", "hip pop", "indie pop", "latin hh", "latin pop", 
+               "neo soul", "n.JackSwing", "perm. wave", "pop edm", "p.teen pop", 
+               "pr.el.house", "reggaeton", "south. hh", "trap", "tropical", "urban con.",
+               "year", "danceab.", "energy", "loudness", "speechin.", "acousticn.", 
+               "instrumen.", "liveness", "valence", "duration" )
+noquote(t(df))
+```
+
+From the result we can see that the level hip hop of the `sub_` predictor is the most present among the best models, followed by the level post-teen pop and dance pop. This could mean that the pop genre is an important discriminant in determining the popularity of a song. About the numerical predictors, the most present ones are `energy`, `loudness` and `instrumentalness`, whereas the least present ones are `speechiness`, `acousticness` and `liveness`.
+
+Let's now compare the 33 competing models and select the best one according to different criteria.
+
+```{r, fig.align='center', fig.height=10, fig.width=12}
+par(mfrow = c(2,2), cex.axis = 1.2, cex.lab = 1.3)
+# BIC
+plot(summ$bic, type = "b", xlab = "Number of terms", ylab = "BIC")
+abline(v = which.min(summ$bic), lty = 2, col = 2)
+points(24, -4699.543, col=2, pch=16)
+# Cp
+plot(summ$cp, type = "b", xlab = "Number of terms", ylab = "Cp")
+abline(v = which.min(summ$cp), lty = 2, col = 2)
+points(24, 43.47105, col=2, pch=16)
+# Adjuster R-squared
+plot(summ$adjr2, type = "b", xlab = "Number of terms", ylab = "Adjusted R^2")
+abline(v = which.max(summ$adjr2), lty = 2, col = 2)
+points(24, 0.1645136, col=2, pch=16)
+# AIC
+AIC <- NULL
+for (a in 1:33) {
+  AIC[a] <- summ$bic[a] - log(nrow(spotify_songs))*a + 2*a
+}
+plot(AIC, type = "b", xlab = "Number of terms", ylab = "AIC")
+abline(v = which.min(AIC), lty = 2, col = 2)
+points(24, -4896.811, col=2, pch=16)
+```
+
+Even though the lowest BIC corresponds to the model with 24 terms, the graph shows that a model with only 20 predictors performs almost the same, as the curve flattens beyond that point. However, looking at the terms included in each model, the four additional terms in the model corresponding to lowest BIC only regard certain levels of the `sub_` predictor, which I decided to keep all for interpretability reasons. Therefore, I will stick to the model with 24 terms.
+
+The 24-term model also has optimal values for the other criteria, but in this case, we are actually simplifying the model: in fact the larger models suggested by Mallow’s Cp, AIC, and Adjusted $R^2$ include four or five extra numerical predictors, which are removed in the 24-term model. This is an important improvement in terms of model complexity.
+
+ 
+
+Therefore the coefficients of the best model selected are
+```{r}
+options(width = 100)
+coef(ols_bss, 24)
+```
+
+
+## 2.2  Lasso regression
+
+We now perform variable selection using Lasso regression, a method that performs variable selection by shrinking some coefficients exactly to zero.
+
+```{r}
+X <- model.matrix(popularity ~ . , data = spotify_songs)[, -1]  # remove first column (intercept)
+y <- spotify_songs$popularity  # response variable
+grid <- 10^seq(17, -2, length = 100)  # values of tuning parameter lambda
+
+library(glmnet)
+cv.lambda <- cv.glmnet(x = X, y = y, alpha = 1, nfolds = 30, lambda = grid) # cv to find best lambda
+best.lambda <- cv.lambda$lambda.min  # lambda that minimizes MSE
+coef.lasso <- predict(cv.lambda, type = "coefficients", s = best.lambda)
+coef.lasso
+```
+
+As we can see, the results of Lasso are very similar to the ones obtained with Best subset selection.
+
+
+
+The reduced model I've chosen is therefore a model with 5 predictors less, respectively `valence`, `liveness`, `acousticness`, `speechiness`, and `release_year`.
+
+Now that I have selected the best model, I want to explain my choice of regression. 
+
+In fact, although my response variable is ordinal, I opted for linear regression due to its simplicity and interpretability. Recent studies suggest that treating ordinal data as continuous often produces comparable results to ordinal logistic regression, supporting this as a reasonable approximation (*Robitzsch, 2020*; *Cho & Béland, 2025*).
+
+Based on these findings, I chose linear regression for my study, while acknowledging the theoretical preference for ordinal logistic regression.
+
+```{r}
+Spotify_songs <- spotify_songs[, c(-3, -7, -8, -10, -11)]
+ols <- lm(popularity ~ sub_ + danceability + energy + loudness + instrumentalness + duration_m, data = Spotify_songs)
+```
+
+
+
+# 3.  Collinearity
+
+Collinearity happens when 2 or more predictors are highly correlated. It is a problem since the high correlation makes it hard to distinguish the effect of each predictor.
+
+To check for collinearity, we use the vif() function, which computes the Variance of Inflation Factor. In our case, since the model contains a categorical predictor, we need to look at the Generalized VIF adjusted for the number of levels (GVIF^1/(2*Df)), considering values above $\sqrt{10}$ or $\sqrt{10}$ (2.2 or 3.2) as indicators of collinearity issues.
+
+
+
+```{r}
+library(car)
+vif(ols)
+```
+
+From the results there seems not to be any problem regarding collinearity in our model.
+
+
+# 4.  Regression diagnostics
+Let's now perform different diagnostics to check for the validity of different hypothesis.
+
+## 4.1  Residual plot
+
+To check for the constant variance of errors ($Var(\epsilon|X) = \sigma^2$) and the linearity ($E[Y|X] = \underline{X} \underline{\beta}$) assumptions we use the residual plot, where we plot residuals against the fitted values.
+
+
+```{r, fig.align='center', fig.height=3.8, fig.width=8}
+par(mfrow = c(1, 2), cex = 0.8)
+plot(fitted(ols), residuals(ols), xlab = "fitted values", ylab = "residuals")
+abline(h=0, col="red", lwd=1.5)
+plot(fitted(ols), residuals(ols), col=spotify_songs$popularity, 
+     xlab = "fitted values", ylab = "residuals")
+abline(h=0, col="red", lwd=1.5)
+```
+
+As we can see the residual plot seems to be made up of lots of parallel straight lines with a negative slope. That's due to the fact that the response variable is not continuous but discrete, therefore each line corresponds to a level of Y. Moreover, due to the presence of a very high number of observations with zero popularity, the lowest line is very evident (floor effect). This fact makes the interpretation of the residual plot a bit more complicated. If we don't consider the truncation, there doesn't seem to be a linearity problem, plus by looking at the residual plots for each predictor, there is no violation of the linearity assumption.
+
+
+## 4.2  QQ-Plot and Shapiro test
+
+To check whether the assumption of normality of the errors is reasonable or not, we use the qq-plot, a plot that compares the distribution of the residuals with the normal one, combined with the Shapiro test, a test where the Null hypothesis is the normality of the residuals.
+
+```{r, fig.align='center', fig.height=3.4, fig.width=7}
+par(mfrow = c(1, 2), cex = 0.8, mar = c(3, 4, 3, 2))
+qqnorm(residuals(ols))
+qqline(residuals(ols))
+
+hist(residuals(ols), main = "Histogram of residuals", xlab = "residuals")
+```
+As we can see, the distribution of the residuals follows a short tailed distribution. Even though such distribution is not normal, linear regression is fairly robust to mild deviations, especially for large datasets like this one.
+
+```{r}
+shapiro.test(residuals(ols)[sample(nrow(spotify_songs), 5000)])
+```
+The Shapiro-Wilk test only accepts up to 5000 values, therefore we can it different times using different random samples of 5000 residuals. The result is always a very low p-value, suggesting that we should reject the Null hypothesis of normality.
+This result is coherent with the one seen with the QQ-plot, but since we are dealing with short tails, I believe we can keep the model just like that.
+
+## 4.3  Unusual observations
+
+### 4.3.1  Outliers
+
+Outliers are data that do not fit well the regression.
+To detect them, we need the *standardized residuals*, obtained by dividing each residual by its standard deviation. An absolute value higher than 3 suggests the presence of outliers.
+
+```{r}
+standresiduals <- rstandard(ols)
+range(standresiduals)
+```
+
+By looking at the range of the standardized residuals, there are no issues regarding outliers.
+
+### 4.3.2  High leverage points
+
+High leverage points are observations characterized by unusual values for one or more predictors.
+The usual threshold for determining HLP is a leverage higher than ${\frac{2(p+1)}{n}}$.
+
+```{r}
+leverages <- influence(ols)$hat  # diagonal of the hat matrix
+nrow(spotify_songs[which(leverages > 2*29/nrow(spotify_songs)), ])
+```
+There are 96 High leverage points
+
+```{r, fig.align='center', fig.height= 2.5, fig.width= 3.8}
+par(cex = 0.8, mar = c(2, 4, 2, 2))
+plot(leverages, standresiduals, ylim = c(-4, 4), xlim = c(0.002, 0.014), ylab = "standardized residuals")
+abline(v=(2*29/nrow(spotify_songs)), col=4)
+abline(h=-3, col=2)
+abline(h=3, col=2)
+```
+
+The majority of the HLP are very near the threshold, but some of them are instead characterized by very high leverages.
+
+
+```{r}
+Spotify_songs[which(leverages>0.004), ]
+```
+By looking at the observations corresponding to the highest leverages, we can notice that the majority of them belongs to the sub-genre tropical and have a low danceability.
+
+
+### 4.3.3  Influential points
+
+Influential points are data points that significantly impact the estimated regression.
+A way to detect them is to compute the Cook's distance, with the rule of thumb of a value higher than 0.5 or 1 indicating an influential point.
+
+```{r}
+cook <- cooks.distance(ols)
+cook[which.max(cook)]
+```
+The maximum value is far below the threshold, indicating the absence of influential points.
+
+
+
+## 5. Model report
+
+The best model is therefore the one with 6 predictors: `sub_`, `danceability`, `energy`, `loudness`, `instrumentalness`, `duration_m`.
+```{r}
+summary(ols)
+```
+
+From the summary of the model we can see that all the numerical predictors are highly significant, since their associated p-values are very low. Such low p-values represent the evidence for rejecting with confidence the statistical test having as Null hypothesis the coefficient of the predictor equal to zero, against a two-sided alternative.
+
+About the categorical predictor, almost all its levels are highly significant, which means that such a detailed classification is needed to determine in a better way the popularity of a song.
+
+Passing on the interpretation of the coefficients, I will divide them in 3 categories:
+- *Intercept*: at first, the coefficient of the intercept might not make much sense, since it is negative, and a negative popularity cannot exist; the fact is that in our model it makes no sense to study the value of the intercept, since it is the popularity associated to a song belonging to the baseline sub-genre with all the numerical predictors set to zero (zero danceability, zero energy, and so on..), but a song with all such parameters set to zero wouldn't even be considered a song.
+
+- *Categorical predictor*: about the predictor `sub_`, all the levels are compared to a baseline level, in this case the sub-genre *album rock*. This means that the coefficient for each level corresponds to the increase/decrease in popularity compared to the one of the baseline sub-genre when considering a song belonging to the sub-genre of the coefficient. For example, the coefficient -6.33774 of `sub_big room` means that on average *big room* songs have a lower popularity than *album rock* songs by 6.34 points, holding constant all the other predictors.
+
+- *Numerical predictor*: for the numerical predictors the estimated coefficients represent the increase/decrease in the response variable given a one unit change in the predictor studied, keeping fixed all the other ones. For example, an increase of one unit in `danceability` causes on average an increase in the popularity of a song of 7.8 points, whereas an increase of one point in `energy` causes on average a decrease of 20.4 points in the popularity of a song, keeping fixed all the other predictors.
+
+About the uncertainties of the predictors, we can look at their confidence intervals, given by the formula
+$\hat\beta_i \pm t_{\frac {\alpha}{2},  df } \ SE(\hat\beta_i)$
+
+```{r}
+confint(ols)
+```
+As we can see the confidence intervals are not so wide in general.
+
+
+Let's now test for a smaller model that doesn't include the categorical predictor `sub_`, since some of its level are not significant at all.
+We compare this smaller model with our current model by using the Analysis of variance (ANOVA), a statistical test where the Null hypothesis is that the 2 compared models are equal, and therefore in our case that the coefficients for the levels of `sub_` are equal to zero.
+```{r}
+ols_smaller <- lm(popularity ~ danceability + energy + loudness + instrumentalness + duration_m, data = Spotify_songs)
+
+anova(ols_smaller, ols)
+```
+
+As we can see the resulting p-value is very small, suggesting strong evidence against the Null hypothesis, meaning that the `sub_` predictor should be included in the model.
+
+
+
+As measure of goodness of fit I used the adjusted R-squared, which expresses the proportion of variability of the response explained by the predictors of the model.
+It is given by the formula
+
+$\overline {R^2} = 1 - (\frac {n - 1}{n - p - 1})\frac{RSS}{SS_Y}$
+
+```{r}
+summ <- summary(ols)
+summ$adj.r.squared
+```
+The adjusted $R^2$ is equal to 0.1645, meaning that 16.45% of the variability of the response popularity is explained by the 6 predictors in the model.
+While this is a relatively low proportion, it is important to consider that music popularity is inherently difficult to explain — if it were easy, everyone would just produce hit songs!
+A low goodness of fit indicates that many external factors (such as marketing, artist reputation, and social trends) play a significant role in a song’s success but are not captured in this dataset.
+
+## 6. Predictions on simulated data
+
+To assess the predictive performance of the model, it is important to evaluate how well it performs on new, unseen data rather than on the same data used for estimation. 
+
+For this reason, the dataset has been split into a training set and a test set by randomly selecting 70% of the observations as training data and use the remaining 30% as test data.
+
+```{r}
+set.seed(1) 
+n <- nrow(spotify_songs) 
+train_idx <- sample(1:n, size = 0.7 * n) 
+train_data <- Spotify_songs[train_idx, ] 
+test_data <- Spotify_songs[-train_idx, ]
+
+# model training
+ols_train <- lm(popularity ~ sub_ + danceability + energy + loudness + instrumentalness + duration_m, data = train_data)
+
+# model prediction
+pred_test <- predict(ols_train, newdata = test_data)
+```
+
+
+Next, to visualize predictive performance, a plot comparing predicted popularity values and observed ones on the test data is displayed
+
+```{r, fig.align='center', fig.height=3.7, fig.width=3.7}
+par(cex=0.8)
+plot(test_data$popularity, pred_test, xlab = "Observed values", ylab = "Predicted values", 
+     main = "Predicted vs Observed (test set)") 
+abline(0, 1, col = "red", lwd = 2)
+```
+
+The plot shows a wide dispersion of points around the diagonal line, indicating that predictions are only weakly aligned with the true values.
+
+To quantify this, the Root Mean Squared Error (RMSE) is computed
+```{r}
+rmse <- sqrt(mean((test_data$popularity - pred_test)^2)) 
+rmse
+```
+
+The RMSE is relatively large compared to the scale of the response variable (0–100), confirming that the model has limited predictive accuracy.
+
+
+This result is consistent with the low adjusted R-squared observed earlier, which indicates that only a small proportion of the variability in popularity is explained by the predictors included in the model. Therefore, a large unexplained component remains, leading to high prediction uncertainty.
+
+
+In conclusion, even though the model may not capture all possible influences, it provides a valuable starting point for understanding trends in music popularity.
+
+
+
