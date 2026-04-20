@@ -1,4 +1,4 @@
-# Applied-Linear-Models
+# ALM Final Assignment - Spotify song popularity analysis
 This project analyzes a dataset of over 27,000 Spotify songs to identify the key factors influencing song popularity. The analysis is conducted within the framework of linear regression, with a focus on both interpretation and predictive performance.
 
 The workflow includes exploratory data analysis, variable selection using best subset selection and LASSO, and model estimation with both numerical and categorical predictors (including music sub-genres). Diagnostic checks are performed to assess model assumptions such as linearity, homoscedasticity, normality of residuals, and the presence of influential observations.
